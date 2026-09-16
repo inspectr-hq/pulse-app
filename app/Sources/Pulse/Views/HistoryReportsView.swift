@@ -418,6 +418,34 @@ struct HistoryReportsView: View {
         graphSite != "All Sites"
     }
 
+    static func shouldShowDayMarkers(for range: HistoryViewModel.GraphRange) -> Bool {
+        switch range {
+        case .last1h, .last2h, .last6h, .last12h, .last24h, .last48h, .last3d, .last5d, .last7d:
+            return true
+        case .last14d, .last30d, .last60d, .last90d:
+            return false
+        }
+    }
+
+    static func dayMarkerDates(
+        from start: Date,
+        to end: Date,
+        calendar: Calendar = .current
+    ) -> [Date] {
+        guard start <= end else { return [] }
+
+        var dates: [Date] = []
+        var date = calendar.startOfDay(for: start)
+        while date <= end {
+            dates.append(date)
+            guard let nextDate = calendar.date(byAdding: .day, value: 1, to: date) else {
+                break
+            }
+            date = nextDate
+        }
+        return dates
+    }
+
     static func chartXAxisLabelStyle(for range: HistoryViewModel.GraphRange) -> ChartXAxisLabelStyle {
         switch range {
         case .last1h, .last2h, .last6h, .last12h, .last24h:
@@ -430,7 +458,7 @@ struct HistoryReportsView: View {
     static func uptimeBucketLabelStyle(for range: HistoryViewModel.GraphRange) -> UptimeBucketLabelStyle {
         switch range {
         case .last1h, .last2h, .last6h, .last12h, .last24h:
-            return .time
+            return .dateTime
         case .last48h, .last3d, .last5d, .last7d:
             return .dateTime
         case .last14d, .last30d, .last60d, .last90d:
@@ -505,6 +533,13 @@ private struct UptimeTimelineRow: View {
                     let tooltipHeight: CGFloat = 72
                     let hoveredBucket = hoveredBucketID.flatMap { id in buckets.first(where: { $0.id == id }) }
                     let tooltipBelow = HistoryReportsView.tooltipShouldRenderBelow(rowIndex: rowIndex)
+                    let showDayMarkers = HistoryReportsView.shouldShowDayMarkers(for: range)
+                    let timelineStart = buckets.first?.bucketStart ?? Date()
+                    let timelineEnd = buckets.last?.bucketEnd ?? timelineStart
+                    let dayMarkers = showDayMarkers
+                        ? HistoryReportsView.dayMarkerDates(from: timelineStart, to: timelineEnd)
+                        : []
+                    let markerLabelWidth: CGFloat = 52
                     let tooltipX = hoveredBucket.map {
                         tooltipOffsetX(
                             bucketID: $0.id,
@@ -516,6 +551,30 @@ private struct UptimeTimelineRow: View {
                     }
 
                     ZStack(alignment: .topLeading) {
+                        if showDayMarkers {
+                            ForEach(dayMarkers, id: \.self) { markerDate in
+                                let markerX = dayMarkerOffsetX(
+                                    markerDate,
+                                    start: timelineStart,
+                                    end: timelineEnd,
+                                    availableWidth: availableWidth
+                                )
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(markerDate.formatted(.dateTime.month(.abbreviated).day()))
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: markerLabelWidth, alignment: .leading)
+                                    if markerDate > timelineStart {
+                                        Rectangle()
+                                            .fill(Color.secondary.opacity(0.35))
+                                            .frame(width: 1, height: 28)
+                                    }
+                                }
+                                .offset(x: min(markerX, max(0, availableWidth - markerLabelWidth)))
+                                .allowsHitTesting(false)
+                            }
+                        }
+
                         HStack(alignment: .center, spacing: spacing) {
                             ForEach(buckets) { bucket in
                                 let isHovered = hoveredBucketID == bucket.id
@@ -538,6 +597,7 @@ private struct UptimeTimelineRow: View {
                                     }
                             }
                         }
+                        .offset(y: showDayMarkers ? 20 : 0)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
                         if let hoveredBucket, let tooltipX {
@@ -547,9 +607,9 @@ private struct UptimeTimelineRow: View {
                                 .allowsHitTesting(false)
                         }
                     }
-                    .frame(height: 28, alignment: .topLeading)
+                    .frame(height: showDayMarkers ? 48 : 28, alignment: .topLeading)
                 }
-                .frame(height: 28)
+                .frame(height: HistoryReportsView.shouldShowDayMarkers(for: range) ? 48 : 28)
                 .accessibilityLabel("\(siteName) uptime timeline")
 
                 HStack {
@@ -588,6 +648,18 @@ private struct UptimeTimelineRow: View {
         let barCenter = CGFloat(bucketID) * (barWidth + spacing) + (barWidth / 2)
         let unclamped = barCenter - (tooltipWidth / 2)
         return min(max(0, unclamped), max(0, availableWidth - tooltipWidth))
+    }
+
+    private func dayMarkerOffsetX(
+        _ date: Date,
+        start: Date,
+        end: Date,
+        availableWidth: CGFloat
+    ) -> CGFloat {
+        let span = end.timeIntervalSince(start)
+        guard span > 0 else { return 0 }
+        let progress = date.timeIntervalSince(start) / span
+        return min(max(0, progress * availableWidth), availableWidth)
     }
 
     private func tooltipCard(for bucket: HistoryViewModel.UptimeBucket) -> some View {

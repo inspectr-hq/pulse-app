@@ -133,7 +133,48 @@ final class HistoryReportsViewTests: XCTestCase {
         )
         XCTAssertEqual(
             HistoryReportsView.uptimeBucketLabelStyle(for: .last24h),
-            .time
+            .dateTime
+        )
+    }
+
+    func testUptimeBucketLabelsIncludeDateAndTimeForShorterRanges() {
+        for range in [
+            HistoryViewModel.GraphRange.last1h,
+            .last2h,
+            .last6h,
+            .last12h,
+            .last24h
+        ] {
+            XCTAssertEqual(
+                HistoryReportsView.uptimeBucketLabelStyle(for: range),
+                .dateTime,
+                "Expected a date and time for \(range)"
+            )
+        }
+    }
+
+    func testDayMarkersAreShownForRangesUpToThreeDays() {
+        XCTAssertTrue(HistoryReportsView.shouldShowDayMarkers(for: .last1h))
+        XCTAssertTrue(HistoryReportsView.shouldShowDayMarkers(for: .last24h))
+        XCTAssertTrue(HistoryReportsView.shouldShowDayMarkers(for: .last3d))
+        XCTAssertTrue(HistoryReportsView.shouldShowDayMarkers(for: .last5d))
+        XCTAssertTrue(HistoryReportsView.shouldShowDayMarkers(for: .last7d))
+        XCTAssertFalse(HistoryReportsView.shouldShowDayMarkers(for: .last14d))
+    }
+
+    func testDayMarkerDatesIncludeVisibleDayBoundaries() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let start = calendar.date(from: DateComponents(year: 2026, month: 9, day: 15, hour: 10))!
+        let end = calendar.date(from: DateComponents(year: 2026, month: 9, day: 17, hour: 10))!
+
+        XCTAssertEqual(
+            HistoryReportsView.dayMarkerDates(from: start, to: end, calendar: calendar),
+            [
+                calendar.date(from: DateComponents(year: 2026, month: 9, day: 15))!,
+                calendar.date(from: DateComponents(year: 2026, month: 9, day: 16))!,
+                calendar.date(from: DateComponents(year: 2026, month: 9, day: 17))!
+            ]
         )
     }
 
