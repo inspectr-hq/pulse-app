@@ -11,6 +11,11 @@ final class HistoryReportsViewTests: XCTestCase {
         XCTAssertEqual(HistoryView.searchFieldWidth, 180)
     }
 
+    func testHistoryActionButtonsReserveSpaceForTheirLabels() {
+        XCTAssertGreaterThanOrEqual(HistoryView.exportButtonWidth, 90)
+        XCTAssertGreaterThanOrEqual(HistoryView.clearButtonWidth, 56)
+    }
+
     func testHistoryMetadataTextCombinesLabelAndValue() {
         let event = HistoryEvent(
             timestamp: Date(timeIntervalSince1970: 1_700_000_000),
@@ -53,6 +58,26 @@ final class HistoryReportsViewTests: XCTestCase {
 
     func testHistoryRefreshButtonUsesExpectedHelpText() {
         XCTAssertEqual(HistoryView.refreshButtonHelpText, "Refresh history")
+    }
+
+    func testHistoryDateRangeSummaryIncludesBothBoundaries() {
+        let start = Date(timeIntervalSince1970: 1_757_985_600)
+        let end = start.addingTimeInterval(3_600)
+        let dateFormatter = DateFormatter()
+        dateFormatter.calendar = Calendar(identifier: .gregorian)
+        dateFormatter.locale = .current
+        dateFormatter.timeZone = .current
+        dateFormatter.dateFormat = "d MMM yyyy"
+        let timeFormatter = DateFormatter()
+        timeFormatter.calendar = Calendar(identifier: .gregorian)
+        timeFormatter.locale = .current
+        timeFormatter.timeZone = .current
+        timeFormatter.timeStyle = .short
+
+        XCTAssertEqual(
+            HistoryView.dateRangeSummary(for: start...end),
+            "\(dateFormatter.string(from: start)) \(timeFormatter.string(from: start)) - \(dateFormatter.string(from: end)) \(timeFormatter.string(from: end))"
+        )
     }
 
     func testTooltipIsBelowForFirstRow() {

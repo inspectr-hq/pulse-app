@@ -77,7 +77,8 @@ final class WindowManager {
         selectedName: String? = nil,
         timeFilter: HistoryViewModel.TimeFilter? = nil,
         graphSite: String? = nil,
-        graphRange: HistoryViewModel.GraphRange? = nil
+        graphRange: HistoryViewModel.GraphRange? = nil,
+        dateRange: ClosedRange<Date>? = nil
     ) {
         logger.info("showHistory called")
         updateActivationPolicy()
@@ -87,7 +88,8 @@ final class WindowManager {
                 selectedName: selectedName,
                 timeFilter: timeFilter,
                 graphSite: graphSite,
-                graphRange: graphRange
+                graphRange: graphRange,
+                dateRange: dateRange
             ).environmentObject(appVM))
             if window.isMiniaturized {
                 window.deminiaturize(nil)
@@ -103,7 +105,8 @@ final class WindowManager {
             selectedName: selectedName,
             timeFilter: timeFilter,
             graphSite: graphSite,
-            graphRange: graphRange
+            graphRange: graphRange,
+            dateRange: dateRange
         ).environmentObject(appVM)
         let window = NSWindow(
             contentRect: historyWindowFrame(),

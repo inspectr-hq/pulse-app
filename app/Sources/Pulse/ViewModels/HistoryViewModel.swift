@@ -202,6 +202,7 @@ final class HistoryViewModel: ObservableObject {
     @Published var statusFilter: StatusFilter = .all
     @Published var graphSite: String = "All Sites"
     @Published var graphRange: GraphRange = .last30d
+    @Published var dateRange: ClosedRange<Date>? = nil
 
     private let store: HistoryStoreProtocol
 
@@ -246,9 +247,18 @@ final class HistoryViewModel: ObservableObject {
         }
 
         let since: Date?
-        switch timeFilter {
-        case .allTime: since = nil
-        default: since = Date().addingTimeInterval(-(timeFilter.duration ?? 0))
+        let until: Date?
+        if let dateRange {
+            since = dateRange.lowerBound
+            until = dateRange.upperBound
+        } else {
+            switch timeFilter {
+            case .allTime:
+                since = nil
+            default:
+                since = Date().addingTimeInterval(-(timeFilter.duration ?? 0))
+            }
+            until = nil
         }
 
         return HistoryQuery(
@@ -256,7 +266,8 @@ final class HistoryViewModel: ObservableObject {
             monitorID: selectedMonitor,
             monitorName: selectedName == "All Names" ? nil : selectedName,
             status: status,
-            since: since
+            since: since,
+            until: until
         )
     }
 
@@ -268,6 +279,7 @@ final class HistoryViewModel: ObservableObject {
         !search.isEmpty ||
         selectedMonitor != nil ||
         selectedName != "All Names" ||
+        dateRange != nil ||
         timeFilter != .allTime ||
         statusFilter != .all
     }
@@ -448,7 +460,15 @@ final class HistoryViewModel: ObservableObject {
     }
 
     func uptimeBuckets(thresholdMs: Int, referenceDate: Date = Date()) -> [UptimeBucket] {
-        uptimeBuckets(from: store.uptimeBuckets(matching: graphQuery(referenceDate: referenceDate), start: referenceDate.addingTimeInterval(-graphRange.duration), end: referenceDate, bucketCount: uptimeBlockCount), referenceDate: referenceDate)
+        if usesCalendarDayBuckets {
+            return uptimeBuckets(
+                from: store.queryEvents(matching: uptimeQuery(referenceDate: referenceDate), order: .ascending, limit: nil),
+                thresholdMs: thresholdMs,
+                referenceDate: referenceDate
+            )
+        }
+
+        return uptimeBuckets(from: store.uptimeBuckets(matching: graphQuery(referenceDate: referenceDate), start: referenceDate.addingTimeInterval(-graphRange.duration), end: referenceDate, bucketCount: uptimeBlockCount), referenceDate: referenceDate)
     }
 
     func uptimeBuckets(
@@ -456,6 +476,14 @@ final class HistoryViewModel: ObservableObject {
         thresholdMs: Int,
         referenceDate: Date = Date()
     ) -> [UptimeBucket] {
+        if usesCalendarDayBuckets {
+            return uptimeBuckets(
+                from: store.queryEvents(matching: HistoryQuery(monitorName: siteName, since: calendarDayTimelineStart(referenceDate: referenceDate), until: referenceDate), order: .ascending, limit: nil),
+                thresholdMs: thresholdMs,
+                referenceDate: referenceDate
+            )
+        }
+
         return uptimeBuckets(from: store.uptimeBuckets(
             matching: HistoryQuery(monitorName: siteName),
             start: referenceDate.addingTimeInterval(-graphRange.duration),
@@ -466,6 +494,24 @@ final class HistoryViewModel: ObservableObject {
 
     private var uptimeBlockCount: Int {
         Self.uptimeTimelineBucketCount(for: graphRange)
+    }
+
+    private var usesCalendarDayBuckets: Bool {
+        Self.uptimeTimelineGranularity(for: graphRange) == .day
+    }
+
+    private func calendarDayTimelineStart(referenceDate: Date) -> Date {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: referenceDate)
+        return calendar.date(byAdding: .day, value: -(uptimeBlockCount - 1), to: today) ?? referenceDate.addingTimeInterval(-graphRange.duration)
+    }
+
+    private func uptimeQuery(referenceDate: Date) -> HistoryQuery {
+        HistoryQuery(
+            monitorName: graphSite == "All Sites" ? nil : graphSite,
+            since: calendarDayTimelineStart(referenceDate: referenceDate),
+            until: referenceDate
+        )
     }
 
     private func uptimeBuckets(from aggregates: [HistoryUptimeBucket], referenceDate: Date) -> [UptimeBucket] {
@@ -512,15 +558,23 @@ final class HistoryViewModel: ObservableObject {
         }
 
         let end = referenceDate
-        let start = end.addingTimeInterval(-graphRange.duration)
+        let calendar = Calendar.current
+        let start = usesCalendarDayBuckets
+            ? calendarDayTimelineStart(referenceDate: referenceDate)
+            : end.addingTimeInterval(-graphRange.duration)
         let bucketSpan = graphRange.duration / Double(blockCount)
 
         var buckets: [UptimeBucket] = []
         buckets.reserveCapacity(blockCount)
 
         for i in 0..<blockCount {
-            let bucketStart = start.addingTimeInterval(Double(i) * bucketSpan)
-            let bucketEnd = bucketStart.addingTimeInterval(bucketSpan)
+            let bucketStart = usesCalendarDayBuckets
+                ? (calendar.date(byAdding: .day, value: i, to: start) ?? start)
+                : start.addingTimeInterval(Double(i) * bucketSpan)
+            let nextBucketStart = usesCalendarDayBuckets
+                ? (calendar.date(byAdding: .day, value: 1, to: bucketStart) ?? bucketStart.addingTimeInterval(bucketSpan))
+                : bucketStart.addingTimeInterval(bucketSpan)
+            let bucketEnd = usesCalendarDayBuckets ? min(nextBucketStart, referenceDate) : nextBucketStart
             let bucketEvents = timeline.filter { $0.timestamp >= bucketStart && $0.timestamp < bucketEnd }
 
             if bucketEvents.isEmpty {

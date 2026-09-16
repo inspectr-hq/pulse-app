@@ -232,6 +232,15 @@ struct HistoryReportsView: View {
                                     graphSite: timeline.siteName,
                                     graphRange: historyVM.graphRange
                                 )
+                            } onSelectBlock: { bucket in
+                                WindowManager.shared.showHistory(
+                                    appVM: appVM,
+                                    selectedName: timeline.siteName,
+                                    timeFilter: .allTime,
+                                    graphSite: timeline.siteName,
+                                    graphRange: historyVM.graphRange,
+                                    dateRange: bucket.bucketStart...bucket.bucketEnd
+                                )
                             }
                         }
                     }
@@ -522,12 +531,22 @@ private struct UptimeTimelineRow: View {
     let degradedColor: Color
     let noDataColor: Color
     let onSelect: () -> Void
+    let onSelectBlock: (HistoryViewModel.UptimeBucket) -> Void
 
     @State private var hoveredBucketID: Int?
 
     var body: some View {
-        Button(action: onSelect) {
+        ZStack(alignment: .topLeading) {
+            Button(action: onSelect) {
+                Color.clear
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(.plain)
+            .accessibilityHidden(true)
+
             VStack(alignment: .leading, spacing: 8) {
+            Button(action: onSelect) {
                 HStack(alignment: .center) {
                     Image(systemName: statusIconName)
                         .foregroundStyle(statusIconColor)
@@ -538,8 +557,11 @@ private struct UptimeTimelineRow: View {
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(.primary)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.plain)
 
-                GeometryReader { proxy in
+            GeometryReader { proxy in
                     let spacing: CGFloat = 3
                     let count = max(buckets.count, 1)
                     let totalSpacing = spacing * CGFloat(max(count - 1, 0))
@@ -599,23 +621,28 @@ private struct UptimeTimelineRow: View {
                         HStack(alignment: .center, spacing: spacing) {
                             ForEach(buckets) { bucket in
                                 let isHovered = hoveredBucketID == bucket.id
-                                Rectangle()
-                                    .fill(color(for: bucket.status))
-                                    .frame(width: barWidth, height: 28)
-                                    .clipShape(.rect(cornerRadius: 2))
-                                    .overlay {
-                                        if isHovered {
-                                            Rectangle()
-                                                .fill(Color.white.opacity(0.25))
+                                Button {
+                                    onSelectBlock(bucket)
+                                } label: {
+                                    Rectangle()
+                                        .fill(color(for: bucket.status))
+                                        .frame(width: barWidth, height: 28)
+                                        .clipShape(.rect(cornerRadius: 2))
+                                        .overlay {
+                                            if isHovered {
+                                                Rectangle()
+                                                    .fill(Color.white.opacity(0.25))
+                                            }
                                         }
-                                    }
-                                    .onHover { isHovering in
-                                        if isHovering {
-                                            hoveredBucketID = bucket.id
-                                        } else if hoveredBucketID == bucket.id {
-                                            hoveredBucketID = nil
+                                        .onHover { isHovering in
+                                            if isHovering {
+                                                hoveredBucketID = bucket.id
+                                            } else if hoveredBucketID == bucket.id {
+                                                hoveredBucketID = nil
+                                            }
                                         }
-                                    }
+                                }
+                                .buttonStyle(.plain)
                             }
                         }
                         .offset(y: showDayMarkers ? 20 : 0)
@@ -644,19 +671,20 @@ private struct UptimeTimelineRow: View {
                         .font(.caption)
                 }
                 .padding(.top, 2)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onSelect)
             }
-            .padding(.vertical, 10)
-            .padding(.horizontal, 12)
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(Color.secondary.opacity(0.04))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(Color.secondary.opacity(0.12), lineWidth: 1)
-            )
         }
-        .buttonStyle(.plain)
+        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color.secondary.opacity(0.04))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(Color.secondary.opacity(0.12), lineWidth: 1)
+        )
         .contentShape(RoundedRectangle(cornerRadius: 12))
     }
 

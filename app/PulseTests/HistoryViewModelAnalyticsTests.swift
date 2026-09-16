@@ -58,6 +58,25 @@ final class HistoryViewModelAnalyticsTests: XCTestCase {
         XCTAssertEqual(vm.uptimeTimelines(thresholdMs: 2_000).first?.blocks.count, 30)
     }
 
+    func testDailyUptimeBlocksSplitAtCalendarMidnight() throws {
+        let calendar = Calendar(identifier: .gregorian)
+        let referenceDate = calendar.date(from: DateComponents(year: 2026, month: 9, day: 16, hour: 16))!
+        let monitor = UUID()
+        let events = [
+            HistoryEvent(timestamp: calendar.date(from: DateComponents(year: 2026, month: 9, day: 15, hour: 23))!, monitorID: monitor, monitorName: "Site A", url: "https://a.dev", method: "GET", status: "OK", statusCode: 200, durationMs: 100, reason: nil, trigger: .automatic),
+            HistoryEvent(timestamp: calendar.date(from: DateComponents(year: 2026, month: 9, day: 16, hour: 10))!, monitorID: monitor, monitorName: "Site A", url: "https://a.dev", method: "GET", status: "OK", statusCode: 200, durationMs: 100, reason: nil, trigger: .automatic)
+        ]
+        let vm = HistoryViewModel(store: StubHistoryStore(events: events))
+        vm.graphRange = .last30d
+
+        let buckets = vm.uptimeBuckets(for: "Site A", thresholdMs: 2_000, referenceDate: referenceDate)
+        let yesterday = try XCTUnwrap(buckets.first { $0.bucketStart == calendar.date(from: DateComponents(year: 2026, month: 9, day: 15))! })
+        let today = try XCTUnwrap(buckets.first { $0.bucketStart == calendar.date(from: DateComponents(year: 2026, month: 9, day: 16))! })
+
+        XCTAssertEqual(yesterday.sampleCount, 1)
+        XCTAssertEqual(today.sampleCount, 1)
+    }
+
     func testFilteredEventsCanBeLimitedToLastHour() {
         let now = Date()
         let monitor = UUID()
@@ -70,6 +89,21 @@ final class HistoryViewModelAnalyticsTests: XCTestCase {
         vm.timeFilter = .last1h
 
         XCTAssertEqual(vm.filteredEvents.map(\.url), ["https://a.dev/recent"])
+    }
+
+    func testFilteredEventsCanBeLimitedToAnExplicitDateRange() {
+        let now = Date()
+        let monitor = UUID()
+        let events: [HistoryEvent] = [
+            HistoryEvent(timestamp: now.addingTimeInterval(-90), monitorID: monitor, monitorName: "Site A", url: "https://a.dev/before", method: "GET", status: "OK", statusCode: 200, durationMs: 120, reason: nil, trigger: .automatic),
+            HistoryEvent(timestamp: now.addingTimeInterval(-30), monitorID: monitor, monitorName: "Site A", url: "https://a.dev/inside", method: "GET", status: "OK", statusCode: 200, durationMs: 120, reason: nil, trigger: .automatic),
+            HistoryEvent(timestamp: now.addingTimeInterval(30), monitorID: monitor, monitorName: "Site A", url: "https://a.dev/after", method: "GET", status: "OK", statusCode: 200, durationMs: 120, reason: nil, trigger: .automatic)
+        ]
+
+        let vm = HistoryViewModel(store: StubHistoryStore(events: events))
+        vm.dateRange = now.addingTimeInterval(-60)...now
+
+        XCTAssertEqual(vm.filteredEvents.map(\.url), ["https://a.dev/inside"])
     }
 
     func testFilteredEventsCanBeLimitedToUpStatus() {

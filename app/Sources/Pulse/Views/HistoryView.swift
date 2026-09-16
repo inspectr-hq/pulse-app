@@ -5,6 +5,8 @@ struct HistoryView: View {
     static let refreshButtonHelpText = "Refresh history"
     static let namePickerWidth: CGFloat = 220
     static let searchFieldWidth: CGFloat = 180
+    static let exportButtonWidth: CGFloat = 96
+    static let clearButtonWidth: CGFloat = 60
 
     @StateObject private var historyVM: HistoryViewModel
     @EnvironmentObject var appVM: AppViewModel
@@ -13,7 +15,8 @@ struct HistoryView: View {
         selectedName: String? = nil,
         timeFilter: HistoryViewModel.TimeFilter? = nil,
         graphSite: String? = nil,
-        graphRange: HistoryViewModel.GraphRange? = nil
+        graphRange: HistoryViewModel.GraphRange? = nil,
+        dateRange: ClosedRange<Date>? = nil
     ) {
         let viewModel = HistoryViewModel()
         if let selectedName {
@@ -28,12 +31,13 @@ struct HistoryView: View {
         if let graphRange {
             viewModel.graphRange = graphRange
         }
+        viewModel.dateRange = dateRange
         self._historyVM = StateObject(wrappedValue: viewModel)
     }
 
     var body: some View {
         VStack {
-            HStack {
+            HStack(spacing: 12) {
                 Picker("Time", selection: $historyVM.timeFilter) {
                     ForEach(HistoryViewModel.TimeFilter.allCases) { Text($0.rawValue).tag($0) }
                 }
@@ -51,23 +55,38 @@ struct HistoryView: View {
                 }
                 .frame(width: 100)
                 TextField("Search", text: $historyVM.search)
-                    .frame(width: Self.searchFieldWidth)
-                Button("Export CSV") {
-                    let panel = NSSavePanel()
-                    panel.nameFieldStringValue = defaultCSVFileName()
-                    if panel.runModal() == .OK, let url = panel.url {
-                        try? historyVM.exportCSV().write(to: url, atomically: true, encoding: .utf8)
+                    .frame(minWidth: Self.searchFieldWidth, maxWidth: .infinity)
+                    .layoutPriority(1)
+                HStack(spacing: 8) {
+                    Button("Export CSV") {
+                        let panel = NSSavePanel()
+                        panel.nameFieldStringValue = defaultCSVFileName()
+                        if panel.runModal() == .OK, let url = panel.url {
+                            try? historyVM.exportCSV().write(to: url, atomically: true, encoding: .utf8)
+                        }
                     }
+                    .frame(width: Self.exportButtonWidth)
+                    Button("Clear") { historyVM.clear() }
+                        .frame(width: Self.clearButtonWidth)
+                    Button {
+                        historyVM.reload()
+                    } label: {
+                        Image(systemName: Self.refreshButtonSymbolName)
+                    }
+                    .help(Self.refreshButtonHelpText)
                 }
-                Button("Clear") { historyVM.clear() }
-                Button {
-                    historyVM.reload()
-                } label: {
-                    Image(systemName: Self.refreshButtonSymbolName)
-                }
-                .help(Self.refreshButtonHelpText)
+                .fixedSize(horizontal: true, vertical: false)
             }
+            .frame(maxWidth: .infinity)
             .padding()
+
+            if let dateRange = historyVM.dateRange {
+                Text("Showing \(Self.dateRangeSummary(for: dateRange))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal)
+            }
 
             Table(historyVM.filteredEvents) {
                 TableColumn("Timestamp") { Text($0.timestamp.formatted()) }
@@ -105,6 +124,9 @@ struct HistoryView: View {
             }
         }
         .onAppear { historyVM.reload() }
+        .onChange(of: historyVM.timeFilter) { _, _ in
+            historyVM.dateRange = nil
+        }
     }
 
     private func statusColor(for event: HistoryEvent) -> Color {
@@ -132,5 +154,25 @@ struct HistoryView: View {
             return "\(label): \(value)"
         }
         return value
+    }
+
+    static func dateRangeSummary(for range: ClosedRange<Date>) -> String {
+        let dateFormatter = DateFormatter()
+        dateFormatter.calendar = Calendar(identifier: .gregorian)
+        dateFormatter.locale = .current
+        dateFormatter.timeZone = .current
+        dateFormatter.dateFormat = "d MMM yyyy"
+
+        let timeFormatter = DateFormatter()
+        timeFormatter.calendar = Calendar(identifier: .gregorian)
+        timeFormatter.locale = .current
+        timeFormatter.timeZone = .current
+        timeFormatter.timeStyle = .short
+
+        func formatted(_ date: Date) -> String {
+            "\(dateFormatter.string(from: date)) \(timeFormatter.string(from: date))"
+        }
+
+        return "\(formatted(range.lowerBound)) - \(formatted(range.upperBound))"
     }
 }
