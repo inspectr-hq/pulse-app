@@ -162,19 +162,55 @@ final class HistoryReportsViewTests: XCTestCase {
         XCTAssertFalse(HistoryReportsView.shouldShowDayMarkers(for: .last14d))
     }
 
-    func testDayMarkerDatesIncludeVisibleDayBoundaries() {
+    func testDayMarkerIndicesStartBetweenBlocksWhenTheCalendarDayChanges() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        let start = calendar.date(from: DateComponents(year: 2026, month: 9, day: 15, hour: 10))!
-        let end = calendar.date(from: DateComponents(year: 2026, month: 9, day: 17, hour: 10))!
+        let dayOne = calendar.date(from: DateComponents(year: 2026, month: 9, day: 15, hour: 22))!
+        let dayTwo = calendar.date(from: DateComponents(year: 2026, month: 9, day: 16, hour: 2))!
+        let dayThree = calendar.date(from: DateComponents(year: 2026, month: 9, day: 16, hour: 6))!
 
         XCTAssertEqual(
-            HistoryReportsView.dayMarkerDates(from: start, to: end, calendar: calendar),
-            [
-                calendar.date(from: DateComponents(year: 2026, month: 9, day: 15))!,
-                calendar.date(from: DateComponents(year: 2026, month: 9, day: 16))!,
-                calendar.date(from: DateComponents(year: 2026, month: 9, day: 17))!
-            ]
+            HistoryReportsView.dayMarkerIndices(
+                for: [
+                    HistoryViewModel.UptimeBucket(id: 0, bucketStart: dayOne, bucketEnd: dayTwo, status: .up, sampleCount: 1, successCount: 1),
+                    HistoryViewModel.UptimeBucket(id: 1, bucketStart: dayTwo, bucketEnd: dayThree, status: .up, sampleCount: 1, successCount: 1)
+                ],
+                calendar: calendar
+            ),
+            [0, 1]
+        )
+    }
+
+    func testDayMarkerLabelMovesLeftWhenTheMarkerIsNearTheRightEdge() {
+        XCTAssertEqual(
+            HistoryReportsView.dayMarkerLabelOffsetX(
+                markerX: 370,
+                availableWidth: 400,
+                labelWidth: 52
+            ),
+            318
+        )
+        XCTAssertEqual(
+            HistoryReportsView.dayMarkerLabelOffsetX(
+                markerX: 180,
+                availableWidth: 400,
+                labelWidth: 52
+            ),
+            180
+        )
+        XCTAssertTrue(
+            HistoryReportsView.dayMarkerLabelUsesTrailingAlignment(
+                markerX: 370,
+                availableWidth: 400,
+                labelWidth: 52
+            )
+        )
+        XCTAssertFalse(
+            HistoryReportsView.dayMarkerLabelUsesTrailingAlignment(
+                markerX: 180,
+                availableWidth: 400,
+                labelWidth: 52
+            )
         )
     }
 
