@@ -17,7 +17,7 @@ It gives you a fast, always-available way to monitor APIs, MCP servers, websites
 - Native macOS menu bar app
 - Multi-site monitoring with per-site method/threshold/keyword
 - Automatic checks on a fixed interval, plus manual checks from the menu bar and site manager
-- Per-site pause/unpause
+- Per-site timed pauses with automatic resumption, or indefinite paused
 - Dashboard views for uptime status and performance trends
 - History log for uptime and response-time data
 - Track values from responses (`JSON path`, `HTTP header`, `regex`)
@@ -104,6 +104,14 @@ open /Applications/Pulse.app
 2. Open `Site Manager` from the menu bar.
 3. Add a site and run a manual check.
 
+### 4. Pause a Site
+
+1. Set **Settings → General → Pause Duration** in minutes or days. The default is 30 minutes.
+2. Click the pause button beside a site in the menu bar dropdown or choose **Pause** in Site Manager.
+3. Pulse displays the resume date and time in the dropdown and automatically resumes monitoring when the pause expires.
+
+Click the play button to resume early. Sites disabled with the **Active** checkbox in Site Manager stay disabled until you enable them again. If **Hide paused sites in menu bar** is enabled, use Site Manager to access those sites.
+
 ## Setting Options
 
 This section documents each setting and whether it currently has active runtime behavior.
@@ -125,6 +133,10 @@ This section documents each setting and whether it currently has active runtime 
 - `Auto Checks`
   
      - Behavior: `Pause when offline` skips automatic scheduler checks while macOS reports no active internet path. Manual checks always run.
+
+- `Pause Duration`
+
+     - Behavior: Sets the duration for new per-site pauses in minutes or days. The selected duration is saved automatically. Switching units keeps the numeric value, subject to the available range.
 
 - `Delay Checks (seconds between sites)`
   
@@ -258,7 +270,7 @@ This section documents each setting and whether it currently has active runtime 
 - Down status code range: `400...599` (and network/TLS/DNS/timeouts).
 - Automatic scheduler checks only enabled monitors.
 - Automatic scheduler checks can be paused when offline if `Auto Checks` is set to `Pause when offline`.
-- Paused monitors are skipped by automatic checks.
+- Temporarily paused and disabled monitors are skipped by automatic checks. A timed pause resumes automatically at its saved deadline, including after relaunch if the deadline has passed.
 - Manual checks can check paused monitors; UI status remains `Paused`, but real result is stored in history as a `manual` event.
 - Batch checks can be delayed between sites using `Delay Checks`.
 - Alert transitions are threshold-gated by `Failures to Alert`.
