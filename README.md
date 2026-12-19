@@ -51,8 +51,10 @@ Choose one of these installation paths:
 
 ```bash
 brew tap inspectr-hq/inspectr
-brew install --cask pulse
+brew install --cask inspectr-hq/inspectr/pulse
 ```
+
+
 
 #### Option B: DMG
 
@@ -119,19 +121,19 @@ This section documents each setting and whether it currently has active runtime 
 ### General
 
 - `Start at login`
-  
+
      - Behavior: Calls `SMAppService.mainApp.register()` / `unregister()` when settings are saved.
 
 - `Show alert badge`
-  
+
      - Behavior: Shows a Dock badge count for enabled monitors that are down, or up but slower than `Default Threshold`.
 
 - `Ping Interval (seconds)`
-  
+
      - Behavior: Reschedules periodic automatic checks using `MonitorScheduler`.
 
 - `Auto Checks`
-  
+
      - Behavior: `Pause when offline` skips automatic scheduler checks while macOS reports no active internet path. Manual checks always run.
 
 - `Pause Duration`
@@ -139,111 +141,111 @@ This section documents each setting and whether it currently has active runtime 
      - Behavior: Sets the duration for new per-site pauses in minutes or days. The selected duration is saved automatically. Switching units keeps the numeric value, subject to the available range.
 
 - `Delay Checks (seconds between sites)`
-  
+
      - Behavior: Adds delay between each monitor check in batch runs (`checkAll`) to reduce burst traffic and rate-limit pressure.
 
 - `Failures to Alert (consecutive)`
-  
+
      - Behavior: Alerting is gated until the same monitor fails N consecutive checks. Recovery can alert once the monitor returns up.
 
 - `Default Threshold (ms)`
-  
+
      - Behavior: Used as the initial threshold value for newly added monitors.
 
 - `Default Method`
-  
+
      - Behavior: Used as the initial HTTP method for newly added monitors.
 
 ### Menu Bar
 
 - `Menu Items: Max N`
-  
+
      - Behavior: Limits number of monitor rows rendered in dropdown (`prefix(maxItems)`).
 
 - `Menu Icon: Show status color`
-  
+
      - Behavior: If disabled, menu bar icon is rendered monochrome.
 
 - `Colorize Icon` (`Always`, `Only failing`, `Never`)
-  
+
      - Behavior:
           - `Always`: icon reflects current overall status color.
           - `Only failing`: icon is colored only for `down` state.
           - `Never`: icon is monochrome.
 
 - `Show method`
-  
+
      - Behavior: Shows/hides HTTP method in each dropdown row.
 
 - `Show response time`
-  
+
      - Behavior: Shows/hides response-time line in dropdown rows.
 
 - `Show last checked`
-  
+
      - Behavior: Shows/hides last checked time line in dropdown rows.
 
 - `Show status code`
-  
+
      - Behavior: Shows/hides HTTP status code in dropdown rows.
 
 - `Status Colors` (`Up`, `Slow`, `Failure`, `Offline`)
-  
+
      - Behavior: Applied to status dots in menu/site manager/history and to menu bar icon coloring when icon color mode allows it.
 
 ### Webhooks
 
 - `Enable Webhooks`
-  
+
      - Behavior: Enables webhook engine for alerting/recovery transitions (also gated by `Failures to Alert`).
 
 - `Webhook Rules (multiple)`
-  
+
      - Behavior: Configure multiple webhook endpoints, each with its own method/payload/retry policy.
 
 - `Site Filter`
-  
+
      - Behavior: Each webhook rule can target `All sites` or only selected monitors.
 
 - `Send On` (`Alerting`, `Alerting and Recovery`)
-  
+
      - Behavior:
           - `Alerting`: sends on `up -> down`
           - `Alerting and Recovery`: also sends on `down -> up`
 
 - `Webhook URL`
-  
+
      - Behavior: Required destination URL; empty/invalid URL disables send.
 
 - `Method` (`POST`, `GET`)
-  
+
      - Behavior: Sets webhook request method.
 
 - `Payload`
-  
+
      - Behavior: Template placeholders are replaced before send.
 
 - `Retries`
-  
+
      - Behavior: Retries failed webhook requests with exponential backoff.
 
 - `Initial Backoff`
-  
+
      - Behavior: Base delay in seconds used for retry backoff.
 
 - Supported payload placeholders:
-  
+
      - `$MESSAGE`, `$MONITOR`, `$STATUS`, `$URL`, `$TRIGGER`, `$STATUS_CODE`, `$RESPONSE_MS`, `$TIMESTAMP`
 
 ### History
 
 - `History retention` (`1h`, `1d`, `1m`, `3m`, `Unlimited`)
-  
+
      - Behavior: Applies rolling time-window pruning when new history events are appended.
      - Default: `1m`
 
 - `Tracked Value`
-  
+
      - Behavior: When configured per site, Pulse can extract one tracked response value and persist it in history.
      - Supported extraction modes:
           - `JSON path` (example: `$.version`)
@@ -251,14 +253,16 @@ This section documents each setting and whether it currently has active runtime 
           - `Regex` (example: `version=(.*)`)
 
 - `CSV export`
-  
+
      - Behavior: Export all history data as CSV file
 
 - `Full Backup` (Settings)
+
      - Behavior: Export or restore monitors, settings, and complete history as a versioned JSON file.
      - Restore behavior: History is merged and deduplicated by event ID; configuration can be replaced or merged after confirmation.
 
 - `History storage`
+
      - Behavior: History is stored in SQLite at `~/Library/Application Support/Pulse/history.sqlite`.
      - Migration: Existing `history.json` data is migrated automatically on first launch and retained as a timestamped migration backup.
      - External access: The database can be opened with SQLite-compatible tools while Pulse is closed. The `events` table stores one row per check and is indexed by timestamp, monitor ID, monitor name, and status.
