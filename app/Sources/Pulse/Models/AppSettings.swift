@@ -27,6 +27,15 @@ enum PausePingMode: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+enum PauseDurationUnit: String, Codable, CaseIterable, Identifiable {
+    case minutes
+    case days
+
+    var id: String { rawValue }
+    var minutesPerUnit: Int { self == .minutes ? 1 : 1440 }
+    var range: ClosedRange<Int> { self == .minutes ? 1...525_600 : 1...365 }
+}
+
 enum WebhookSendOn: String, Codable, CaseIterable, Identifiable {
     case alerting = "Alerting"
     case alertingAndRecovery = "Alerting and Recovery"
@@ -116,6 +125,26 @@ struct PerformanceTrendMetricVisibility: Codable, Equatable {
 
 struct AppSettings: Codable, Equatable {
     var pingIntervalSeconds: Int = 900
+    var pauseDurationMinutes: Int = 30
+    var pauseDurationUnit: PauseDurationUnit = .minutes
+
+    var pauseDurationValue: Int {
+        get {
+            let minutes = min(525_600, max(1, pauseDurationMinutes))
+            return min(pauseDurationUnit.range.upperBound, (minutes + pauseDurationUnit.minutesPerUnit - 1) / pauseDurationUnit.minutesPerUnit)
+        }
+        set {
+            let value = min(pauseDurationUnit.range.upperBound, max(1, newValue))
+            pauseDurationMinutes = value * pauseDurationUnit.minutesPerUnit
+        }
+    }
+
+    mutating func setPauseDurationUnit(_ unit: PauseDurationUnit) {
+        guard unit != pauseDurationUnit else { return }
+        let value = pauseDurationValue
+        pauseDurationUnit = unit
+        pauseDurationValue = value
+    }
     var launchAtLogin: Bool = false
     var showAlertBadgeOnDockIcon: Bool = true
     var pausePingWhen: PausePingMode = .offline
@@ -164,6 +193,8 @@ struct AppSettings: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case pingIntervalSeconds
+        case pauseDurationMinutes
+        case pauseDurationUnit
         case launchAtLogin
         case showAlertBadgeOnDockIcon
         case pausePingWhen
@@ -206,6 +237,8 @@ struct AppSettings: Codable, Equatable {
         self.init()
 
         pingIntervalSeconds = try container.decodeIfPresent(Int.self, forKey: .pingIntervalSeconds) ?? pingIntervalSeconds
+        pauseDurationMinutes = try container.decodeIfPresent(Int.self, forKey: .pauseDurationMinutes) ?? pauseDurationMinutes
+        pauseDurationUnit = try container.decodeIfPresent(PauseDurationUnit.self, forKey: .pauseDurationUnit) ?? .minutes
         launchAtLogin = try container.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? launchAtLogin
         showAlertBadgeOnDockIcon = try container.decodeIfPresent(Bool.self, forKey: .showAlertBadgeOnDockIcon) ?? showAlertBadgeOnDockIcon
         pausePingWhen = try container.decodeIfPresent(PausePingMode.self, forKey: .pausePingWhen) ?? pausePingWhen

@@ -206,7 +206,7 @@ final class WindowManager {
 
         let view = SettingsView().environmentObject(appVM)
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 720, height: 620),
+            contentRect: NSRect(origin: .zero, size: SettingsView.generalWindowSize),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
@@ -216,6 +216,7 @@ final class WindowManager {
         window.contentView = NSHostingView(rootView: view)
         window.isReleasedWhenClosed = false
         let delegate = WindowStateDelegate(onClose: { [weak self] in
+            appVM.saveSettings()
             self?.settingsWindow = nil
             self?.settingsDelegate = nil
             self?.updateActivationPolicy()

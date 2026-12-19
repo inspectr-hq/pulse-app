@@ -25,6 +25,8 @@ final class AppViewModel: ObservableObject {
     private let pathQueue = DispatchQueue(label: "dev.pulse.app.path-monitor")
 
     private var inFlight: Set<UUID> = []
+    private var checkGenerations: [UUID: Int] = [:]
+    private var pauseTimer: Task<Void, Never>?
     private(set) var previousStatuses: [UUID: SiteStatus] = [:]
     private var consecutiveFailures: [UUID: Int] = [:]
     private var monitorsInAlertingState: Set<UUID> = []
@@ -53,7 +55,7 @@ final class AppViewModel: ObservableObject {
         migrateLegacyWebhookSettingsIfNeeded()
 
         for monitor in monitors {
-            statuses[monitor.id] = monitor.isEnabled ? .unknown : .paused
+            statuses[monitor.id] = monitor.isEnabled && !monitor.isTemporarilyPaused() ? .unknown : .paused
         }
         updateDockBadge()
         if monitorNetworkPath {
@@ -63,6 +65,7 @@ final class AppViewModel: ObservableObject {
 
     deinit {
         pathMonitor.cancel()
+        pauseTimer?.cancel()
     }
 
     func start() {
@@ -71,6 +74,7 @@ final class AppViewModel: ObservableObject {
             return
         }
         hasStarted = true
+        resumeExpiredPauses()
         logger.info("start() called; interval=\(self.settings.pingIntervalSeconds)")
         Task {
             await scheduler.start(intervalSeconds: settings.pingIntervalSeconds) { [weak self] in
@@ -83,11 +87,14 @@ final class AppViewModel: ObservableObject {
     }
 
     func stop() {
+        hasStarted = false
+        pauseTimer?.cancel()
+        pauseTimer = nil
         Task { await scheduler.stop() }
     }
 
     var overallStatus: OverallStatus {
-        let enabled = monitors.filter { $0.isEnabled }
+        let enabled = monitors.filter { $0.isEnabled && !$0.isTemporarilyPaused() }
         guard !enabled.isEmpty else { return .neutral }
 
         var anyUp = false
@@ -177,9 +184,15 @@ final class AppViewModel: ObservableObject {
 
     func updateMonitor(_ updated: SiteMonitor) {
         guard let idx = monitors.firstIndex(where: { $0.id == updated.id }) else { return }
+        var updated = updated
+        updated.pausedUntil = updated.isEnabled ? monitors[idx].pausedUntil : nil
+        if monitors[idx].isEnabled && !updated.isEnabled {
+            checkGenerations[updated.id, default: 0] += 1
+        }
         monitors[idx] = updated
-        statuses[updated.id] = updated.isEnabled ? (statuses[updated.id] == .paused ? .unknown : statuses[updated.id] ?? .unknown) : .paused
+        statuses[updated.id] = updated.isEnabled && !updated.isTemporarilyPaused() ? (statuses[updated.id] == .paused ? .unknown : statuses[updated.id] ?? .unknown) : .paused
         persistMonitors()
+        schedulePauseTimer()
         updateDockBadge()
     }
 
@@ -200,20 +213,75 @@ final class AppViewModel: ObservableObject {
         previousStatuses.removeValue(forKey: id)
         consecutiveFailures.removeValue(forKey: id)
         monitorsInAlertingState.remove(id)
+        checkGenerations[id, default: 0] += 1
         persistMonitors()
+        schedulePauseTimer()
         updateDockBadge()
     }
 
     func setEnabled(_ enabled: Bool, for id: UUID) {
         guard let idx = monitors.firstIndex(where: { $0.id == id }) else { return }
         monitors[idx].isEnabled = enabled
-        statuses[id] = enabled ? .unknown : .paused
+        if !enabled {
+            monitors[idx].pausedUntil = nil
+            checkGenerations[id, default: 0] += 1
+        }
+        statuses[id] = enabled && !monitors[idx].isTemporarilyPaused() ? .unknown : .paused
         if !enabled {
             consecutiveFailures[id] = 0
             monitorsInAlertingState.remove(id)
         }
         persistMonitors()
+        schedulePauseTimer()
         updateDockBadge()
+    }
+
+    func pauseMonitor(id: UUID, now: Date = Date()) {
+        guard let index = monitors.firstIndex(where: { $0.id == id }), monitors[index].isEnabled else { return }
+        let minutes = min(525_600, max(1, settings.pauseDurationMinutes))
+        monitors[index].pausedUntil = now.addingTimeInterval(Double(minutes) * 60)
+        checkGenerations[id, default: 0] += 1
+        statuses[id] = .paused
+        persistMonitors()
+        schedulePauseTimer()
+        updateDockBadge()
+    }
+
+    func resumeMonitor(id: UUID) {
+        guard let index = monitors.firstIndex(where: { $0.id == id }),
+              !monitors[index].isEnabled || monitors[index].pausedUntil != nil else { return }
+        monitors[index].isEnabled = true
+        monitors[index].pausedUntil = nil
+        statuses[id] = .unknown
+        persistMonitors()
+        schedulePauseTimer()
+        updateDockBadge()
+        if hasStarted && monitors[index].isEnabled {
+            Task { await check(monitorID: id, trigger: .automatic) }
+        }
+    }
+
+    func resumeExpiredPauses(now: Date = Date()) {
+        let expired = monitors.filter { $0.isEnabled && ($0.pausedUntil ?? .distantFuture) <= now }.map(\.id)
+        for id in expired {
+            resumeMonitor(id: id)
+        }
+        schedulePauseTimer()
+    }
+
+    private func schedulePauseTimer() {
+        pauseTimer?.cancel()
+        pauseTimer = nil
+        guard hasStarted, let deadline = monitors.filter(\.isEnabled).compactMap(\.pausedUntil).min() else { return }
+        let delay = max(0, deadline.timeIntervalSinceNow)
+        pauseTimer = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(delay))
+            } catch {
+                return
+            }
+            self?.resumeExpiredPauses()
+        }
     }
 
     func checkAll(autoOnly: Bool = false) async {
@@ -221,7 +289,7 @@ final class AppViewModel: ObservableObject {
             logger.info("checkAll(autoOnly=\(autoOnly, privacy: .public)) skipped; network unavailable")
             return
         }
-        let targets = monitors.filter { autoOnly ? $0.isEnabled : true }
+        let targets = monitors.filter { autoOnly ? $0.isEnabled && !$0.isTemporarilyPaused() : true }
         let trigger: HistoryTrigger = autoOnly ? .automatic : .manual
         logger.info("checkAll(autoOnly=\(autoOnly, privacy: .public)) targets=\(targets.count)")
 
@@ -262,15 +330,25 @@ final class AppViewModel: ObservableObject {
             logger.info("check skipped monitor=\(monitor.id.uuidString, privacy: .public) reason=pausedAuto")
             return
         }
+        if trigger == .automatic && monitor.isTemporarilyPaused() { return }
 
         inFlight.insert(monitorID)
+        defer { inFlight.remove(monitorID) }
+        let generation = checkGenerations[monitorID, default: 0]
         logger.info("check start monitor=\(monitor.id.uuidString, privacy: .public) trigger=\(trigger.rawValue, privacy: .public)")
         let previousBeforeChecking = statuses[monitorID] ?? .unknown
         statuses[monitorID] = .checking
 
         let result = await checker.check(monitor)
+        guard let current = monitors.first(where: { $0.id == monitorID }) else { return }
+        if checkGenerations[monitorID, default: 0] != generation {
+            if hasStarted && current.isEnabled && !current.isTemporarilyPaused() {
+                Task { await check(monitorID: monitorID, trigger: .automatic) }
+            }
+            return
+        }
         let finalStatus: SiteStatus
-        if monitor.isEnabled {
+        if current.isEnabled && !current.isTemporarilyPaused() {
             finalStatus = result.status
         } else {
             // Manual checks on paused sites should still persist real result in history,
@@ -283,11 +361,13 @@ final class AppViewModel: ObservableObject {
         updateDockBadge()
         logger.info("check done monitor=\(monitor.id.uuidString, privacy: .public)")
 
-        handleAlertTransitions(
-            monitor: monitor,
-            current: result.status,
-            trigger: trigger
-        )
+        if current.isEnabled && !current.isTemporarilyPaused() {
+            handleAlertTransitions(
+                monitor: current,
+                current: result.status,
+                trigger: trigger
+            )
+        }
 
         if case .up(let code, let duration, let checkedAt) = result.status {
             historyStore.append(
@@ -328,8 +408,6 @@ final class AppViewModel: ObservableObject {
                 maxEvents: settings.historyRetentionMaxEvents
             )
         }
-
-        inFlight.remove(monitorID)
     }
 
     func saveSettings() {
@@ -342,6 +420,10 @@ final class AppViewModel: ObservableObject {
                 await self?.checkAll(autoOnly: true)
             }
         }
+    }
+
+    func persistSettings() {
+        monitorStore.saveSettings(settings)
     }
 
     func historyEventsForBackup() -> [HistoryEvent] {
@@ -359,6 +441,9 @@ final class AppViewModel: ObservableObject {
 
     func restoreConfiguration(from backup: PulseBackup, replaceConfiguration: Bool) {
         if replaceConfiguration {
+            for id in inFlight {
+                checkGenerations[id, default: 0] += 1
+            }
             monitors = backup.monitors
             settings = backup.settings
         } else {
@@ -367,13 +452,14 @@ final class AppViewModel: ObservableObject {
         }
 
         statuses = Dictionary(uniqueKeysWithValues: monitors.map { monitor in
-            (monitor.id, monitor.isEnabled ? SiteStatus.unknown : .paused)
+            (monitor.id, monitor.isEnabled && !monitor.isTemporarilyPaused() ? SiteStatus.unknown : .paused)
         })
         previousStatuses.removeAll()
         consecutiveFailures.removeAll()
         monitorsInAlertingState.removeAll()
         persistMonitors()
         monitorStore.saveSettings(settings)
+        schedulePauseTimer()
         launchAtLogin.setEnabled(settings.launchAtLogin)
         updateDockBadge()
     }

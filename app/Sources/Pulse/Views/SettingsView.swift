@@ -29,7 +29,7 @@ struct SettingsView: View {
     @EnvironmentObject var vm: AppViewModel
     @State private var selectedTab: Tab = .general
     @State private var selectedWebhookID: UUID?
-    private let generalWindowSize = NSSize(width: 720, height: 720)
+    static let generalWindowSize = NSSize(width: 720, height: 800)
     private let compactWindowSize = NSSize(width: 720, height: 620)
     private let webhooksWindowSize = NSSize(width: 840, height: 760)
     
@@ -91,7 +91,8 @@ struct SettingsView: View {
             minWidth: windowSize(for: selectedTab).width,
             minHeight: windowSize(for: selectedTab).height
         )
-        .onDisappear { vm.saveSettings() }
+        .onChange(of: vm.settings.pauseDurationMinutes) { _, _ in vm.persistSettings() }
+        .onChange(of: vm.settings.pauseDurationUnit) { _, _ in vm.persistSettings() }
     }
     
     private var generalTab: some View {
@@ -122,6 +123,39 @@ struct SettingsView: View {
                 .pickerStyle(.menu)
                 .frame(width: 180, alignment: .leading)
                 .help("Controls whether checks are paused when your Mac is offline.")
+            }
+
+            alignedRow("Pause Duration:") {
+                HStack(spacing: 8) {
+                    TextField("30", value: Binding(
+                        get: { vm.settings.pauseDurationValue },
+                        set: { vm.settings.pauseDurationValue = $0 }
+                    ), format: .number)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 80)
+
+                    Stepper(value: Binding(
+                        get: { vm.settings.pauseDurationValue },
+                        set: { vm.settings.pauseDurationValue = $0 }
+                    ), in: vm.settings.pauseDurationUnit.range) {
+                        EmptyView()
+                    }
+                    .labelsHidden()
+                    .accessibilityLabel("Adjust pause duration")
+
+                    Picker("Pause duration unit", selection: Binding(
+                        get: { vm.settings.pauseDurationUnit },
+                        set: { vm.settings.setPauseDurationUnit($0) }
+                    )) {
+                        ForEach(PauseDurationUnit.allCases) { unit in
+                            Text(unit.rawValue.capitalized).tag(unit)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(width: 100)
+                }
+                .help("How long a site is paused when you select Pause.")
             }
             
             alignedRow("Delay Checks:") {
@@ -792,7 +826,7 @@ struct SettingsView: View {
 
     private func windowSize(for tab: Tab) -> NSSize {
         switch tab {
-        case .general: return generalWindowSize
+        case .general: return Self.generalWindowSize
         case .webhooks: return webhooksWindowSize
         case .menuBar, .about: return compactWindowSize
         }
