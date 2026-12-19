@@ -91,7 +91,8 @@ struct SettingsView: View {
             minWidth: windowSize(for: selectedTab).width,
             minHeight: windowSize(for: selectedTab).height
         )
-        .onDisappear { vm.saveSettings() }
+        .onChange(of: vm.settings.pauseDurationMinutes) { _, _ in vm.persistSettings() }
+        .onChange(of: vm.settings.pauseDurationUnit) { _, _ in vm.persistSettings() }
     }
     
     private var generalTab: some View {

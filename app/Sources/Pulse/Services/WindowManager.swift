@@ -216,6 +216,7 @@ final class WindowManager {
         window.contentView = NSHostingView(rootView: view)
         window.isReleasedWhenClosed = false
         let delegate = WindowStateDelegate(onClose: { [weak self] in
+            appVM.saveSettings()
             self?.settingsWindow = nil
             self?.settingsDelegate = nil
             self?.updateActivationPolicy()

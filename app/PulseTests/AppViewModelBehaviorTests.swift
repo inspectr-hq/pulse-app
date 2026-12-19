@@ -3,6 +3,29 @@ import XCTest
 
 @MainActor
 final class AppViewModelBehaviorTests: XCTestCase {
+    func testTwoDayPauseUsesPersistedDurationOnEveryPause() {
+        let monitor = SiteMonitor(url: URL(string: "https://a.com")!)
+        let store = SpyMonitorStore(monitors: [monitor])
+        let vm = AppViewModel(monitorStore: store, historyStore: SpyHistoryStore(),
+                              webhookDispatcher: SpyWebhookDispatcher(), launchAtLogin: SpyLaunchAtLogin(),
+                              notifications: SpyNotifications(), monitorNetworkPath: false)
+        vm.settings.setPauseDurationUnit(.days)
+        vm.settings.pauseDurationValue = 2
+        vm.persistSettings()
+
+        let restored = AppViewModel(monitorStore: store, historyStore: SpyHistoryStore(),
+                                    webhookDispatcher: SpyWebhookDispatcher(), launchAtLogin: SpyLaunchAtLogin(),
+                                    notifications: SpyNotifications(), monitorNetworkPath: false)
+        XCTAssertEqual(restored.settings.pauseDurationUnit, .days)
+        let now = Date()
+        restored.pauseMonitor(id: monitor.id, now: now)
+        XCTAssertEqual(restored.monitors[0].pausedUntil, now.addingTimeInterval(172_800))
+        restored.resumeMonitor(id: monitor.id)
+        let later = now.addingTimeInterval(60)
+        restored.pauseMonitor(id: monitor.id, now: later)
+        XCTAssertEqual(restored.monitors[0].pausedUntil, later.addingTimeInterval(172_800))
+    }
+
     func testResumeEnablesPreviouslyDisabledSite() async {
         let monitor = SiteMonitor(url: URL(string: "https://a.com")!, isEnabled: false)
         let store = SpyMonitorStore(monitors: [monitor])

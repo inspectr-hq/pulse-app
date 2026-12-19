@@ -422,6 +422,10 @@ final class AppViewModel: ObservableObject {
         }
     }
 
+    func persistSettings() {
+        monitorStore.saveSettings(settings)
+    }
+
     func historyEventsForBackup() -> [HistoryEvent] {
         historyStore.loadEvents()
     }

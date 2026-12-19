@@ -34,7 +34,7 @@ struct MenuBarContentView: View {
 
                             HStack(spacing: 10) {
                                 if monitor.isTemporarilyPaused(), let until = monitor.pausedUntil {
-                                    Text("Paused until \(until.formatted(date: .omitted, time: .shortened))")
+                                    Text("Paused until \(until.formatted(date: .abbreviated, time: .shortened))")
                                         .font(.callout)
                                         .foregroundStyle(.secondary)
                                 }
@@ -44,16 +44,18 @@ struct MenuBarContentView: View {
                                         .foregroundStyle(.secondary)
                                         .frame(width: 70, alignment: .leading)
                                 }
-                                if vm.settings.showLastCheckedInMenu, let checked = checkedAt(for: status) {
-                                    Text(timeString(checked))
-                                        .font(.callout)
-                                        .foregroundStyle(.secondary)
-                                        .frame(width: 72, alignment: .leading)
-                                } else if vm.settings.showLastCheckedInMenu {
-                                    Text("--:--:--")
-                                        .font(.callout)
-                                        .foregroundStyle(.secondary.opacity(0.5))
-                                        .frame(width: 72, alignment: .leading)
+                                if vm.settings.showLastCheckedInMenu && !monitor.isTemporarilyPaused() {
+                                    if let checked = checkedAt(for: status) {
+                                        Text(timeString(checked))
+                                            .font(.callout)
+                                            .foregroundStyle(.secondary)
+                                            .frame(width: 72, alignment: .leading)
+                                    } else {
+                                        Text("--:--:--")
+                                            .font(.callout)
+                                            .foregroundStyle(.secondary.opacity(0.5))
+                                            .frame(width: 72, alignment: .leading)
+                                    }
                                 }
                                 Spacer()
                                 if vm.settings.showStatusCodeInMenu, let code = statusCode(for: status) {
@@ -91,6 +93,13 @@ struct MenuBarContentView: View {
                     .buttonStyle(.plain)
                     .help(isPaused ? "Resume monitoring" : "Pause monitoring")
                     .accessibilityLabel(isPaused ? "Resume monitoring" : "Pause monitoring")
+                    .onHover { isHovering in
+                        if isHovering {
+                            NSCursor.pointingHand.push()
+                        } else {
+                            NSCursor.pop()
+                        }
+                    }
                     ForEach(Self.accessoryActions(for: monitor), id: \.self) { monitorAction in
                         Button {
                             performAccessoryAction(for: monitor, action: monitorAction)
