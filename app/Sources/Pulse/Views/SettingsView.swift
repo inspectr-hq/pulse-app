@@ -123,6 +123,14 @@ struct SettingsView: View {
                 .frame(width: 180, alignment: .leading)
                 .help("Controls whether checks are paused when your Mac is offline.")
             }
+
+            alignedRow("Pause Duration:") {
+                Stepper(value: $vm.settings.pauseDurationMinutes, in: 1...1440) {
+                    Text("\(vm.settings.pauseDurationMinutes) minutes")
+                }
+                .frame(width: 220, alignment: .leading)
+                .help("How long a site is paused when you select Pause.")
+            }
             
             alignedRow("Delay Checks:") {
                 HStack(spacing: 8) {

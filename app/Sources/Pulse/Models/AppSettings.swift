@@ -116,6 +116,7 @@ struct PerformanceTrendMetricVisibility: Codable, Equatable {
 
 struct AppSettings: Codable, Equatable {
     var pingIntervalSeconds: Int = 900
+    var pauseDurationMinutes: Int = 30
     var launchAtLogin: Bool = false
     var showAlertBadgeOnDockIcon: Bool = true
     var pausePingWhen: PausePingMode = .offline
@@ -164,6 +165,7 @@ struct AppSettings: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case pingIntervalSeconds
+        case pauseDurationMinutes
         case launchAtLogin
         case showAlertBadgeOnDockIcon
         case pausePingWhen
@@ -206,6 +208,7 @@ struct AppSettings: Codable, Equatable {
         self.init()
 
         pingIntervalSeconds = try container.decodeIfPresent(Int.self, forKey: .pingIntervalSeconds) ?? pingIntervalSeconds
+        pauseDurationMinutes = try container.decodeIfPresent(Int.self, forKey: .pauseDurationMinutes) ?? pauseDurationMinutes
         launchAtLogin = try container.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? launchAtLogin
         showAlertBadgeOnDockIcon = try container.decodeIfPresent(Bool.self, forKey: .showAlertBadgeOnDockIcon) ?? showAlertBadgeOnDockIcon
         pausePingWhen = try container.decodeIfPresent(PausePingMode.self, forKey: .pausePingWhen) ?? pausePingWhen

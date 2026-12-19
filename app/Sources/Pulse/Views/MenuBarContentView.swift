@@ -33,7 +33,12 @@ struct MenuBarContentView: View {
                             }
 
                             HStack(spacing: 10) {
-                                if vm.settings.showResponseTimeInMenu {
+                                if monitor.isTemporarilyPaused(), let until = monitor.pausedUntil {
+                                    Text("Paused until \(until.formatted(date: .omitted, time: .shortened))")
+                                        .font(.callout)
+                                        .foregroundStyle(.secondary)
+                                }
+                                if vm.settings.showResponseTimeInMenu && !monitor.isTemporarilyPaused() {
                                     Text(responseTimeLabel(for: status))
                                         .font(.callout)
                                         .foregroundStyle(.secondary)
@@ -71,6 +76,22 @@ struct MenuBarContentView: View {
                         }
                     }
                     
+                    if monitor.isEnabled {
+                        Button {
+                            if monitor.isTemporarilyPaused() {
+                                vm.resumeMonitor(id: monitor.id)
+                            } else {
+                                vm.pauseMonitor(id: monitor.id)
+                            }
+                        } label: {
+                            Image(systemName: monitor.isTemporarilyPaused() ? "play.circle" : "pause.circle")
+                                .font(.system(size: 14))
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .help(monitor.isTemporarilyPaused() ? "Resume monitoring" : "Pause monitoring")
+                        .accessibilityLabel(monitor.isTemporarilyPaused() ? "Resume monitoring" : "Pause monitoring")
+                    }
                     ForEach(Self.accessoryActions(for: monitor), id: \.self) { monitorAction in
                         Button {
                             performAccessoryAction(for: monitor, action: monitorAction)
@@ -133,7 +154,7 @@ struct MenuBarContentView: View {
 
     static func visibleMonitors(monitors: [SiteMonitor], hidePausedSitesInMenuBar: Bool) -> [SiteMonitor] {
         if hidePausedSitesInMenuBar {
-            return monitors.filter { $0.isEnabled }
+            return monitors.filter { $0.isEnabled && !$0.isTemporarilyPaused() }
         }
         return monitors
     }

@@ -221,6 +221,18 @@ struct SiteManagerView: View {
                 Button("Check") {
                     Task { await vm.checkMonitor(id: monitor.id) }
                 }
+                if monitor.isEnabled {
+                    Button(monitor.isTemporarilyPaused() ? "Resume" : "Pause") {
+                        if monitor.isTemporarilyPaused() {
+                            vm.resumeMonitor(id: monitor.id)
+                        } else {
+                            vm.pauseMonitor(id: monitor.id)
+                        }
+                    }
+                    .help(monitor.pausedUntil.map {
+                        "Paused until \($0.formatted(date: .abbreviated, time: .shortened))"
+                    } ?? "Pause for the duration in General settings")
+                }
                 Button("Remove") { pendingRemoval = monitor }
                     .foregroundStyle(.secondary)
             }

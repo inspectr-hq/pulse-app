@@ -41,6 +41,7 @@ struct SiteMonitor: Identifiable, Codable, Equatable {
     var thresholdMs: Int
     var keyword: String
     var responseMetadataExtraction: ResponseMetadataExtraction?
+    var pausedUntil: Date?
     var createdAt: Date
 
     init(
@@ -68,7 +69,13 @@ struct SiteMonitor: Identifiable, Codable, Equatable {
         self.thresholdMs = thresholdMs
         self.keyword = keyword
         self.responseMetadataExtraction = responseMetadataExtraction
+        self.pausedUntil = nil
         self.createdAt = createdAt
+    }
+
+    func isTemporarilyPaused(at date: Date = Date()) -> Bool {
+        guard let pausedUntil else { return false }
+        return pausedUntil > date
     }
 
     var nameOrHost: String {

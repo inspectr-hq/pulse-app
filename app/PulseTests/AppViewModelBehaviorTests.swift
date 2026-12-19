@@ -3,6 +3,84 @@ import XCTest
 
 @MainActor
 final class AppViewModelBehaviorTests: XCTestCase {
+    func testPauseTimerAutomaticallyResumesMonitoring() async throws {
+        let monitor = SiteMonitor(url: URL(string: "https://a.com")!)
+        var settings = AppSettings()
+        settings.pauseDurationMinutes = 1
+        let checker = CountingChecker(.up(statusCode: 200, responseTimeMs: 10, checkedAt: Date()))
+        let vm = AppViewModel(checker: checker, monitorStore: SpyMonitorStore(monitors: [monitor], settings: settings),
+                              historyStore: SpyHistoryStore(), webhookDispatcher: SpyWebhookDispatcher(),
+                              launchAtLogin: SpyLaunchAtLogin(), notifications: SpyNotifications(),
+                              monitorNetworkPath: false)
+        vm.pauseMonitor(id: monitor.id, now: Date().addingTimeInterval(-59.5))
+        vm.start()
+        defer { vm.stop() }
+        for _ in 0..<100 {
+            if vm.monitors[0].pausedUntil == nil && checker.calls > 0 { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertNil(vm.monitors[0].pausedUntil)
+        XCTAssertGreaterThan(checker.calls, 0)
+    }
+
+    func testTemporaryPauseSkipsAutomaticChecksAndExpiresPerSite() async throws {
+        let a = SiteMonitor(url: URL(string: "https://a.com")!)
+        let b = SiteMonitor(url: URL(string: "https://b.com")!)
+        var settings = AppSettings()
+        settings.pauseDurationMinutes = 5
+        let store = SpyMonitorStore(monitors: [a, b], settings: settings)
+        let checker = CountingChecker(.up(statusCode: 200, responseTimeMs: 10, checkedAt: Date()))
+        let vm = AppViewModel(checker: checker, monitorStore: store, historyStore: SpyHistoryStore(),
+                              webhookDispatcher: SpyWebhookDispatcher(), launchAtLogin: SpyLaunchAtLogin(),
+                              notifications: SpyNotifications(), monitorNetworkPath: false)
+        let now = Date()
+        vm.pauseMonitor(id: a.id, now: now)
+        let deadline = now.addingTimeInterval(300)
+        XCTAssertEqual(store.monitors[0].pausedUntil, deadline)
+        XCTAssertTrue(store.monitors[0].isEnabled)
+        XCTAssertEqual(vm.statuses[a.id], .paused)
+
+        await vm.checkAll(autoOnly: true)
+        XCTAssertEqual(checker.calls, 1)
+        XCTAssertEqual(vm.statuses[a.id], .paused)
+        vm.resumeExpiredPauses(now: deadline)
+        XCTAssertNil(store.monitors[0].pausedUntil)
+        XCTAssertEqual(vm.statuses[a.id], .unknown)
+        await vm.check(monitorID: a.id, trigger: .automatic)
+        XCTAssertEqual(checker.calls, 2)
+    }
+
+    func testManualCheckDuringTemporaryPauseKeepsPausedStatus() async {
+        let monitor = SiteMonitor(url: URL(string: "https://a.com")!)
+        let checker = CountingChecker(.up(statusCode: 200, responseTimeMs: 10, checkedAt: Date()))
+        let history = SpyHistoryStore()
+        let vm = AppViewModel(checker: checker, monitorStore: SpyMonitorStore(monitors: [monitor]),
+                              historyStore: history, webhookDispatcher: SpyWebhookDispatcher(),
+                              launchAtLogin: SpyLaunchAtLogin(), notifications: SpyNotifications(),
+                              monitorNetworkPath: false)
+        vm.pauseMonitor(id: monitor.id)
+        await vm.checkMonitor(id: monitor.id)
+        XCTAssertEqual(checker.calls, 1)
+        XCTAssertEqual(history.events.count, 1)
+        XCTAssertEqual(vm.statuses[monitor.id], .paused)
+        vm.resumeMonitor(id: monitor.id)
+        XCTAssertNil(vm.monitors[0].pausedUntil)
+        XCTAssertEqual(vm.statuses[monitor.id], .unknown)
+    }
+
+    func testTemporaryPauseSurvivesCodableRoundTripAndLegacyData() throws {
+        let monitor = SiteMonitor(url: URL(string: "https://a.com")!)
+        let legacy = try JSONEncoder().encode(monitor)
+        var decoded = try JSONDecoder().decode(SiteMonitor.self, from: legacy)
+        XCTAssertNil(decoded.pausedUntil)
+        decoded.pausedUntil = Date().addingTimeInterval(600)
+        let roundTrip = try JSONDecoder().decode(SiteMonitor.self, from: JSONEncoder().encode(decoded))
+        XCTAssertEqual(roundTrip.pausedUntil, decoded.pausedUntil)
+        XCTAssertTrue(roundTrip.isTemporarilyPaused())
+        let settings = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        XCTAssertEqual(settings.pauseDurationMinutes, 30)
+    }
+
     func testSiteMonitorCodableRoundTripsResponseMetadataExtraction() throws {
         let monitor = SiteMonitor(
             url: URL(string: "https://example.com/health")!,
