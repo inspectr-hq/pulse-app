@@ -15,6 +15,8 @@ struct SiteManagerView: View {
     @State private var editing: SiteMonitor?
     @State private var pendingRemoval: SiteMonitor?
     @State private var draggingMonitorID: UUID?
+    @State private var searchText = ""
+    @FocusState private var searchFocused: Bool
 
     private let dragHandleWidth: CGFloat = 20
     private let activeWidth: CGFloat = 44
@@ -37,6 +39,29 @@ struct SiteManagerView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(.secondary)
+                    TextField("Search sites", text: $searchText)
+                        .textFieldStyle(.plain)
+                        .focused($searchFocused)
+                    if !searchText.isEmpty {
+                        Button {
+                            searchText = ""
+                            searchFocused = true
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Clear search")
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+                .frame(width: 220)
+
                 Button("Export JSON") {
                     exportConfiguration()
                 }
@@ -58,8 +83,17 @@ struct SiteManagerView: View {
 
                 ScrollView {
                     LazyVStack(spacing: 0) {
-                        ForEach(Array(vm.monitors.enumerated()), id: \.element.id) { index, monitor in
+                        ForEach(Array(vm.monitors.enumerated()).filter {
+                            Self.matchesSearch($0.element, query: searchText)
+                        }, id: \.element.id) { index, monitor in
                             siteRow(monitor: monitor, rowIndex: index)
+                        }
+                        if !searchText.isEmpty && !vm.monitors.contains(where: {
+                            Self.matchesSearch($0, query: searchText)
+                        }) {
+                            Text("No matching sites")
+                                .foregroundStyle(.secondary)
+                                .padding()
                         }
                     }
                 }
@@ -117,6 +151,13 @@ struct SiteManagerView: View {
     }
 
     static let removeConfirmationTitle = "Remove Site?"
+
+    static func matchesSearch(_ monitor: SiteMonitor, query: String) -> Bool {
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return true }
+        return [monitor.nameOrHost, monitor.url.absoluteString, monitor.method.rawValue]
+            .contains { $0.localizedCaseInsensitiveContains(query) }
+    }
 
     static func configurationExportData(
         monitors: [SiteMonitor],

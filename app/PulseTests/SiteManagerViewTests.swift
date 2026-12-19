@@ -3,6 +3,16 @@ import SwiftUI
 @testable import Pulse
 
 final class SiteManagerViewTests: XCTestCase {
+    func testSearchMatchesNameURLAndMethodIgnoringCase() {
+        let monitor = SiteMonitor(url: URL(string: "https://api.example.com/health")!,
+                                  displayName: "Production API", method: .get)
+        XCTAssertTrue(SiteManagerView.matchesSearch(monitor, query: " production "))
+        XCTAssertTrue(SiteManagerView.matchesSearch(monitor, query: "EXAMPLE.COM"))
+        XCTAssertTrue(SiteManagerView.matchesSearch(monitor, query: "get"))
+        XCTAssertTrue(SiteManagerView.matchesSearch(monitor, query: "  "))
+        XCTAssertFalse(SiteManagerView.matchesSearch(monitor, query: "staging"))
+    }
+
     func testMoveDropProposalUsesMoveOperation() {
         XCTAssertEqual(SiteManagerRowDropDelegate.moveDropProposal().operation, .move)
     }
