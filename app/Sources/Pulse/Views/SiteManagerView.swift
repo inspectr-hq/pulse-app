@@ -265,7 +265,7 @@ struct SiteManagerView: View {
                 Button {
                     vm.setShowInMenuBar(!monitor.showInMenuBar, for: monitor.id)
                 } label: {
-                    Image(systemName: monitor.showInMenuBar ? "eye.slash" : "eye")
+                    Image(systemName: monitor.showInMenuBar ? "pin.fill" : "pin.slash")
                         .foregroundStyle(.secondary)
                 }
                 .help(monitor.showInMenuBar ? "Hide from menu bar dropdown" : "Show in menu bar dropdown")
