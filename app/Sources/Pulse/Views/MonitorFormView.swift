@@ -47,8 +47,11 @@ struct MonitorFormView: View {
                         .textFieldStyle(.roundedBorder)
                 }
                 labeledRow("") {
-                    Toggle("Active", isOn: $draft.isEnabled)
-                        .toggleStyle(.checkbox)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Toggle("Active", isOn: $draft.isEnabled)
+                        Toggle("Show in menu bar dropdown", isOn: $draft.showInMenuBar)
+                    }
+                    .toggleStyle(.checkbox)
                 }
             }
 

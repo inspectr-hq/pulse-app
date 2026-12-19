@@ -34,6 +34,7 @@ struct SiteMonitor: Identifiable, Codable, Equatable {
     var url: URL
     var displayName: String
     var isEnabled: Bool
+    var showInMenuBar: Bool
     var method: HTTPMethod
     var body: String
     var headers: [HeaderEntry]
@@ -49,6 +50,7 @@ struct SiteMonitor: Identifiable, Codable, Equatable {
         url: URL,
         displayName: String = "",
         isEnabled: Bool = true,
+        showInMenuBar: Bool = true,
         method: HTTPMethod = .head,
         body: String = "",
         headers: [HeaderEntry] = [],
@@ -62,6 +64,7 @@ struct SiteMonitor: Identifiable, Codable, Equatable {
         self.url = url
         self.displayName = displayName
         self.isEnabled = isEnabled
+        self.showInMenuBar = showInMenuBar
         self.method = method
         self.body = body
         self.headers = headers
@@ -71,6 +74,29 @@ struct SiteMonitor: Identifiable, Codable, Equatable {
         self.responseMetadataExtraction = responseMetadataExtraction
         self.pausedUntil = nil
         self.createdAt = createdAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, url, displayName, isEnabled, showInMenuBar, method, body, headers
+        case allowInsecureSSL, thresholdMs, keyword, responseMetadataExtraction, pausedUntil, createdAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        url = try container.decode(URL.self, forKey: .url)
+        displayName = try container.decode(String.self, forKey: .displayName)
+        isEnabled = try container.decode(Bool.self, forKey: .isEnabled)
+        showInMenuBar = try container.decodeIfPresent(Bool.self, forKey: .showInMenuBar) ?? true
+        method = try container.decode(HTTPMethod.self, forKey: .method)
+        body = try container.decode(String.self, forKey: .body)
+        headers = try container.decode([HeaderEntry].self, forKey: .headers)
+        allowInsecureSSL = try container.decode(Bool.self, forKey: .allowInsecureSSL)
+        thresholdMs = try container.decode(Int.self, forKey: .thresholdMs)
+        keyword = try container.decode(String.self, forKey: .keyword)
+        responseMetadataExtraction = try container.decodeIfPresent(ResponseMetadataExtraction.self, forKey: .responseMetadataExtraction)
+        pausedUntil = try container.decodeIfPresent(Date.self, forKey: .pausedUntil)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
     }
 
     func isTemporarilyPaused(at date: Date = Date()) -> Bool {
