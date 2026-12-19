@@ -3,6 +3,19 @@ import XCTest
 
 @MainActor
 final class AppViewModelBehaviorTests: XCTestCase {
+    func testMenuVisibilityCanBeToggledWithoutDisablingMonitoring() {
+        let monitor = SiteMonitor(url: URL(string: "https://a.com")!)
+        let store = SpyMonitorStore(monitors: [monitor])
+        let vm = AppViewModel(monitorStore: store, historyStore: SpyHistoryStore(),
+                              webhookDispatcher: SpyWebhookDispatcher(), launchAtLogin: SpyLaunchAtLogin(),
+                              notifications: SpyNotifications(), monitorNetworkPath: false)
+        vm.setShowInMenuBar(false, for: monitor.id)
+        XCTAssertFalse(store.monitors[0].showInMenuBar)
+        XCTAssertTrue(store.monitors[0].isEnabled)
+        vm.setShowInMenuBar(true, for: monitor.id)
+        XCTAssertTrue(store.monitors[0].showInMenuBar)
+    }
+
     func testTwoDayPauseUsesPersistedDurationOnEveryPause() {
         let monitor = SiteMonitor(url: URL(string: "https://a.com")!)
         let store = SpyMonitorStore(monitors: [monitor])

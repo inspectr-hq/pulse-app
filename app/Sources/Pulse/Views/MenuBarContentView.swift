@@ -161,10 +161,9 @@ struct MenuBarContentView: View {
     }
 
     static func visibleMonitors(monitors: [SiteMonitor], hidePausedSitesInMenuBar: Bool) -> [SiteMonitor] {
-        if hidePausedSitesInMenuBar {
-            return monitors.filter { $0.isEnabled && !$0.isTemporarilyPaused() }
+        monitors.filter { monitor in
+            monitor.showInMenuBar && (!hidePausedSitesInMenuBar || (monitor.isEnabled && !monitor.isTemporarilyPaused()))
         }
-        return monitors
     }
 
     @ViewBuilder

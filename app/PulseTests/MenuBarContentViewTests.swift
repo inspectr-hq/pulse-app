@@ -2,6 +2,28 @@ import XCTest
 @testable import Pulse
 
 final class MenuBarContentViewTests: XCTestCase {
+    func testHiddenSitesStayOutOfDropdownRegardlessOfPauseSetting() throws {
+        let visible = SiteMonitor(url: URL(string: "https://a.com")!)
+        var hidden = SiteMonitor(url: URL(string: "https://b.com")!, showInMenuBar: false)
+        hidden.pausedUntil = Date().addingTimeInterval(600)
+        for hidePaused in [false, true] {
+            let result = MenuBarContentView.visibleMonitors(
+                monitors: [visible, hidden], hidePausedSitesInMenuBar: hidePaused
+            )
+            XCTAssertEqual(result.map(\.id), [visible.id])
+        }
+        XCTAssertTrue(hidden.isEnabled)
+
+        let data = try JSONEncoder().encode(hidden)
+        let restored = try JSONDecoder().decode(SiteMonitor.self, from: data)
+        XCTAssertFalse(restored.showInMenuBar)
+
+        var legacy = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        legacy.removeValue(forKey: "showInMenuBar")
+        let legacyData = try JSONSerialization.data(withJSONObject: legacy)
+        XCTAssertTrue(try JSONDecoder().decode(SiteMonitor.self, from: legacyData).showInMenuBar)
+    }
+
     func testVisibleMonitorsKeepsPausedSitesWhenSettingIsOff() {
         let active = SiteMonitor(url: URL(string: "https://a.com")!, displayName: "Active", isEnabled: true)
         let paused = SiteMonitor(url: URL(string: "https://b.com")!, displayName: "Paused", isEnabled: false)

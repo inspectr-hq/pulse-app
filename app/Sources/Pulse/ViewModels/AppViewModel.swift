@@ -162,6 +162,7 @@ final class AppViewModel: ObservableObject {
             url: source.url,
             displayName: "Copy of \(source.nameOrHost)",
             isEnabled: false,
+            showInMenuBar: source.showInMenuBar,
             method: source.method,
             body: source.body,
             headers: source.headers,
@@ -234,6 +235,12 @@ final class AppViewModel: ObservableObject {
         persistMonitors()
         schedulePauseTimer()
         updateDockBadge()
+    }
+
+    func setShowInMenuBar(_ show: Bool, for id: UUID) {
+        guard let index = monitors.firstIndex(where: { $0.id == id }) else { return }
+        monitors[index].showInMenuBar = show
+        persistMonitors()
     }
 
     func pauseMonitor(id: UUID, now: Date = Date()) {

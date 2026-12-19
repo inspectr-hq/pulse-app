@@ -114,6 +114,8 @@ open /Applications/Pulse.app
 
 Click the play button to resume early. Sites disabled with the **Active** checkbox in Site Manager stay disabled until you enable them again. If **Hide paused sites in menu bar** is enabled, use Site Manager to access those sites.
 
+To keep a site monitored while hiding it from the dropdown, open **Site Manager → Edit** and turn off **Show in menu bar dropdown**. The site remains available in Site Manager and continues its normal checks.
+
 ## Setting Options
 
 This section documents each setting and whether it currently has active runtime behavior.

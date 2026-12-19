@@ -221,20 +221,40 @@ struct SiteManagerView: View {
                 Button("Check") {
                     Task { await vm.checkMonitor(id: monitor.id) }
                 }
+                Button {
+                    vm.setShowInMenuBar(!monitor.showInMenuBar, for: monitor.id)
+                } label: {
+                    Image(systemName: monitor.showInMenuBar ? "eye.slash" : "eye")
+                        .foregroundStyle(.secondary)
+                }
+                .help(monitor.showInMenuBar ? "Hide from menu bar dropdown" : "Show in menu bar dropdown")
+                .accessibilityLabel(monitor.showInMenuBar ? "Hide from menu bar dropdown" : "Show in menu bar dropdown")
+                Button {
+                    pendingRemoval = monitor
+                } label: {
+                    Image(systemName: "trash")
+                        .foregroundStyle(.secondary)
+                }
+                .help("Remove site")
+                .accessibilityLabel("Remove site")
                 if monitor.isEnabled {
-                    Button(monitor.isTemporarilyPaused() ? "Resume" : "Pause") {
-                        if monitor.isTemporarilyPaused() {
+                    let isPaused = monitor.isTemporarilyPaused()
+                    Button {
+                        if isPaused {
                             vm.resumeMonitor(id: monitor.id)
                         } else {
                             vm.pauseMonitor(id: monitor.id)
                         }
+                    } label: {
+                        Image(systemName: isPaused ? "play.circle" : "pause.circle")
+                            .font(.system(size: 14))
+                            .foregroundStyle(.secondary)
                     }
+                    .accessibilityLabel(isPaused ? "Resume monitoring" : "Pause monitoring")
                     .help(monitor.pausedUntil.map {
                         "Paused until \($0.formatted(date: .abbreviated, time: .shortened))"
                     } ?? "Pause for the duration in General settings")
                 }
-                Button("Remove") { pendingRemoval = monitor }
-                    .foregroundStyle(.secondary)
             }
             .buttonStyle(.plain)
             .frame(width: actionsWidth, alignment: .leading)
