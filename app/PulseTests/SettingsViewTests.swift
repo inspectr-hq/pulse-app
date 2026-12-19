@@ -2,6 +2,27 @@ import XCTest
 @testable import Pulse
 
 final class SettingsViewTests: XCTestCase {
+    func testPauseDurationUnitsPersistAndKeepSelectedAmount() throws {
+        var settings = AppSettings()
+        settings.pauseDurationValue = 3
+        settings.setPauseDurationUnit(.days)
+        XCTAssertEqual(settings.pauseDurationValue, 3)
+        XCTAssertEqual(settings.pauseDurationMinutes, 4320)
+
+        let data = try JSONEncoder().encode(settings)
+        var restored = try JSONDecoder().decode(AppSettings.self, from: data)
+        XCTAssertEqual(restored.pauseDurationUnit, .days)
+        XCTAssertEqual(restored.pauseDurationValue, 3)
+        restored.setPauseDurationUnit(.minutes)
+        XCTAssertEqual(restored.pauseDurationMinutes, 3)
+    }
+
+    func testLegacyPauseDurationDefaultsToMinutes() throws {
+        let settings = try JSONDecoder().decode(AppSettings.self, from: Data("{\"pauseDurationMinutes\":45}".utf8))
+        XCTAssertEqual(settings.pauseDurationUnit, .minutes)
+        XCTAssertEqual(settings.pauseDurationValue, 45)
+    }
+
     func testSettingsIncludesAboutTab() {
         XCTAssertTrue(SettingsView.Tab.allCases.contains(.about))
         XCTAssertEqual(SettingsView.Tab.about.rawValue, "About")

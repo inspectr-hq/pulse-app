@@ -29,7 +29,7 @@ struct SettingsView: View {
     @EnvironmentObject var vm: AppViewModel
     @State private var selectedTab: Tab = .general
     @State private var selectedWebhookID: UUID?
-    private let generalWindowSize = NSSize(width: 720, height: 720)
+    static let generalWindowSize = NSSize(width: 720, height: 800)
     private let compactWindowSize = NSSize(width: 720, height: 620)
     private let webhooksWindowSize = NSSize(width: 840, height: 760)
     
@@ -125,10 +125,35 @@ struct SettingsView: View {
             }
 
             alignedRow("Pause Duration:") {
-                Stepper(value: $vm.settings.pauseDurationMinutes, in: 1...1440) {
-                    Text("\(vm.settings.pauseDurationMinutes) minutes")
+                HStack(spacing: 8) {
+                    TextField("30", value: Binding(
+                        get: { vm.settings.pauseDurationValue },
+                        set: { vm.settings.pauseDurationValue = $0 }
+                    ), format: .number)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 80)
+
+                    Stepper(value: Binding(
+                        get: { vm.settings.pauseDurationValue },
+                        set: { vm.settings.pauseDurationValue = $0 }
+                    ), in: vm.settings.pauseDurationUnit.range) {
+                        EmptyView()
+                    }
+                    .labelsHidden()
+                    .accessibilityLabel("Adjust pause duration")
+
+                    Picker("Pause duration unit", selection: Binding(
+                        get: { vm.settings.pauseDurationUnit },
+                        set: { vm.settings.setPauseDurationUnit($0) }
+                    )) {
+                        ForEach(PauseDurationUnit.allCases) { unit in
+                            Text(unit.rawValue.capitalized).tag(unit)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .frame(width: 100)
                 }
-                .frame(width: 220, alignment: .leading)
                 .help("How long a site is paused when you select Pause.")
             }
             
@@ -800,7 +825,7 @@ struct SettingsView: View {
 
     private func windowSize(for tab: Tab) -> NSSize {
         switch tab {
-        case .general: return generalWindowSize
+        case .general: return Self.generalWindowSize
         case .webhooks: return webhooksWindowSize
         case .menuBar, .about: return compactWindowSize
         }

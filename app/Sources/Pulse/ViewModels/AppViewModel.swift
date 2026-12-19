@@ -238,7 +238,7 @@ final class AppViewModel: ObservableObject {
 
     func pauseMonitor(id: UUID, now: Date = Date()) {
         guard let index = monitors.firstIndex(where: { $0.id == id }), monitors[index].isEnabled else { return }
-        let minutes = min(1440, max(1, settings.pauseDurationMinutes))
+        let minutes = min(525_600, max(1, settings.pauseDurationMinutes))
         monitors[index].pausedUntil = now.addingTimeInterval(Double(minutes) * 60)
         checkGenerations[id, default: 0] += 1
         statuses[id] = .paused
@@ -248,9 +248,11 @@ final class AppViewModel: ObservableObject {
     }
 
     func resumeMonitor(id: UUID) {
-        guard let index = monitors.firstIndex(where: { $0.id == id }), monitors[index].pausedUntil != nil else { return }
+        guard let index = monitors.firstIndex(where: { $0.id == id }),
+              !monitors[index].isEnabled || monitors[index].pausedUntil != nil else { return }
+        monitors[index].isEnabled = true
         monitors[index].pausedUntil = nil
-        statuses[id] = monitors[index].isEnabled ? .unknown : .paused
+        statuses[id] = .unknown
         persistMonitors()
         schedulePauseTimer()
         updateDockBadge()
@@ -260,7 +262,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func resumeExpiredPauses(now: Date = Date()) {
-        let expired = monitors.filter { ($0.pausedUntil ?? .distantFuture) <= now }.map(\.id)
+        let expired = monitors.filter { $0.isEnabled && ($0.pausedUntil ?? .distantFuture) <= now }.map(\.id)
         for id in expired {
             resumeMonitor(id: id)
         }
@@ -270,7 +272,7 @@ final class AppViewModel: ObservableObject {
     private func schedulePauseTimer() {
         pauseTimer?.cancel()
         pauseTimer = nil
-        guard hasStarted, let deadline = monitors.compactMap(\.pausedUntil).min() else { return }
+        guard hasStarted, let deadline = monitors.filter(\.isEnabled).compactMap(\.pausedUntil).min() else { return }
         let delay = max(0, deadline.timeIntervalSinceNow)
         pauseTimer = Task { [weak self] in
             do {

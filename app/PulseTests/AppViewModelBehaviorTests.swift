@@ -3,6 +3,20 @@ import XCTest
 
 @MainActor
 final class AppViewModelBehaviorTests: XCTestCase {
+    func testResumeEnablesPreviouslyDisabledSite() async {
+        let monitor = SiteMonitor(url: URL(string: "https://a.com")!, isEnabled: false)
+        let store = SpyMonitorStore(monitors: [monitor])
+        let checker = CountingChecker(.up(statusCode: 200, responseTimeMs: 10, checkedAt: Date()))
+        let vm = AppViewModel(checker: checker, monitorStore: store, historyStore: SpyHistoryStore(),
+                              webhookDispatcher: SpyWebhookDispatcher(), launchAtLogin: SpyLaunchAtLogin(),
+                              notifications: SpyNotifications(), monitorNetworkPath: false)
+        vm.resumeMonitor(id: monitor.id)
+        XCTAssertTrue(store.monitors[0].isEnabled)
+        XCTAssertEqual(vm.statuses[monitor.id], .unknown)
+        await vm.check(monitorID: monitor.id, trigger: .automatic)
+        XCTAssertEqual(checker.calls, 1)
+    }
+
     func testPauseTimerAutomaticallyResumesMonitoring() async throws {
         let monitor = SiteMonitor(url: URL(string: "https://a.com")!)
         var settings = AppSettings()

@@ -76,22 +76,21 @@ struct MenuBarContentView: View {
                         }
                     }
                     
-                    if monitor.isEnabled {
-                        Button {
-                            if monitor.isTemporarilyPaused() {
-                                vm.resumeMonitor(id: monitor.id)
-                            } else {
-                                vm.pauseMonitor(id: monitor.id)
-                            }
-                        } label: {
-                            Image(systemName: monitor.isTemporarilyPaused() ? "play.circle" : "pause.circle")
-                                .font(.system(size: 14))
-                                .foregroundStyle(.secondary)
+                    let isPaused = !monitor.isEnabled || monitor.isTemporarilyPaused()
+                    Button {
+                        if isPaused {
+                            vm.resumeMonitor(id: monitor.id)
+                        } else {
+                            vm.pauseMonitor(id: monitor.id)
                         }
-                        .buttonStyle(.plain)
-                        .help(monitor.isTemporarilyPaused() ? "Resume monitoring" : "Pause monitoring")
-                        .accessibilityLabel(monitor.isTemporarilyPaused() ? "Resume monitoring" : "Pause monitoring")
+                    } label: {
+                        Image(systemName: isPaused ? "play.circle" : "pause.circle")
+                            .font(.system(size: 14))
+                            .foregroundStyle(.secondary)
                     }
+                    .buttonStyle(.plain)
+                    .help(isPaused ? "Resume monitoring" : "Pause monitoring")
+                    .accessibilityLabel(isPaused ? "Resume monitoring" : "Pause monitoring")
                     ForEach(Self.accessoryActions(for: monitor), id: \.self) { monitorAction in
                         Button {
                             performAccessoryAction(for: monitor, action: monitorAction)
@@ -145,7 +144,7 @@ struct MenuBarContentView: View {
             }
         }
         .padding(8)
-        .frame(width: 280, alignment: .leading)
+        .frame(width: 340, alignment: .leading)
         .onAppear {
             logger.info("MenuBarContentView appeared")
             vm.start()
